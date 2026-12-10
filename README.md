@@ -87,7 +87,7 @@ in [`references/api.md`](skills/bg-cadastre/references/api.md). Coordinates arri
 
 ```sh
 npm test               # offline tests, no network
-./bin/package.sh       # builds dist/bg-cadastre.zip for claude.ai
+./tools/package.sh     # builds dist/bg-cadastre.zip for claude.ai
 ```
 
 Pushing a `v*` tag runs the tests and publishes the zip as a GitHub release.

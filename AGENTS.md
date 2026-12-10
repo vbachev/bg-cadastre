@@ -11,7 +11,9 @@ repo at `github.com/vbachev/bg-cadastre` so other people can install it.
   Update it whenever you learn something about the site.
 - `test/` has offline tests for the pure helpers in `geo.mjs`. They never touch the network.
 - `.claude-plugin/` makes the repo a single-plugin Claude Code marketplace.
-- `bin/package.sh` builds `dist/bg-cadastre.zip`. `.github/workflows/release.yml` runs it on tags.
+- `tools/package.sh` builds `dist/bg-cadastre.zip`. `.github/workflows/release.yml` runs it on tags.
+  Never add a top-level `bin/`: Claude Code puts a plugin's `bin/` on the user's PATH, and claude.ai
+  rejects plugins that ship one.
 
 ## Working here
 
