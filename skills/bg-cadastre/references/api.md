@@ -15,7 +15,7 @@ Header quirks (found 2026-12-10, both invisible behind sandbox proxies that stri
 | GET /bg/Map/GetObjectInfo?<result item fields> | HTML description, neighbours |
 | POST /bg/Map/GetGeometry (result item fields) | JSON, esri rings in EPSG:7801 |
 | POST /bg/OpenData/Read (target) | JSON folder listing (oblast/obshtina/settlement) |
-| GET /bg/OpenData/Download?path= | ZIP (seen in page code; not yet tested) |
+| GET /bg/OpenData/Download?path= | ZIP of an ESRI shapefile set (.shp/.dbf/.shx/.prj/.cpg), UTF-8, BGS2005 (EPSG:7801); tested 2026-12-10 |
 
 Identifiers: EKATTE.region.parcel[.building[.unit]], e.g. 68134.1001.858 (NDK parcel, Sofia), 68134.1001.858.1 (its building).
 Free-text search is fuzzy across the country: filter results by EKATTE prefix.
