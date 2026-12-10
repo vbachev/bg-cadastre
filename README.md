@@ -28,7 +28,8 @@ Identifiers follow `EKATTE.region.parcel[.building[.unit]]`, for example `68134.
 ### claude.ai, the Claude desktop app and the mobile app
 
 1. Download [`bg-cadastre.zip`](https://github.com/vbachev/bg-cadastre/releases/latest/download/bg-cadastre.zip)
-   from the latest release.
+   from the latest release. Use that file, not the release's "Source code (zip)", which is the whole
+   repository and is rejected by claude.ai.
 2. In claude.ai go to **Settings > Capabilities**, make sure **code execution** is on, and under
    **Skills** choose **Upload skill** and pick the zip.
 3. In the same place, add `kais.cadastre.bg` to the domains code execution may reach. Without it
