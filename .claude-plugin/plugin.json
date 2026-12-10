@@ -1,6 +1,6 @@
 {
   "name": "bg-cadastre",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Query and map the Bulgarian cadastre (КАИС, kais.cadastre.bg): parcels, buildings, units, neighbours, maps and open data.",
   "author": { "name": "vbachev", "url": "https://github.com/vbachev" },
   "homepage": "https://github.com/vbachev/bg-cadastre",
