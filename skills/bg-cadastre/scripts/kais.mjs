@@ -13,12 +13,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function req(path, { form } = {}) {
   await sleep(500); // be gentle with a public server
   const opts = {
-    headers: {
-      'X-Requested-With': 'XMLHttpRequest',
-      Cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; '),
-    },
+    headers: { 'X-Requested-With': 'XMLHttpRequest' },
     signal: AbortSignal.timeout(60_000),
   };
+  // An empty Cookie header gets HTTP 403 from the site's firewall.
+  if (jar.size) opts.headers.Cookie = [...jar].map(([k, v]) => `${k}=${v}`).join('; ');
   if (form) {
     opts.method = 'POST';
     opts.headers['X-CSRF-TOKEN'] = token;
