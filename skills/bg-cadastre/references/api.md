@@ -3,6 +3,11 @@
 Session: GET /bg/Map/Index -> cookies + hidden input `__RequestVerificationToken`.
 POSTs need header `X-CSRF-TOKEN` with that value. A missing token gives HTTP 400.
 
+Header quirks (found 2026-12-10, both invisible behind sandbox proxies that strip headers):
+- An empty `Cookie:` header gets HTTP 403 from the firewall. Send `Cookie` only once you have one.
+- Fetch the token page without `X-Requested-With`: with it, /bg/OpenData returns a small fragment
+  that has no token. AJAX endpoints still want the header.
+
 | Request | Returns |
 |---|---|
 | GET /bg/Map/FastSearch?KeyWords=&LimitSearchExtent=false&LimitResultCount=true | HTML; stores the result in the session |
