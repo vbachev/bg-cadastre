@@ -1,0 +1,8 @@
+{
+  "name": "bg-cadastre",
+  "private": true,
+  "description": "Agent skill for the Bulgarian cadastre (kais.cadastre.bg)",
+  "license": "MIT",
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test" }
+}
