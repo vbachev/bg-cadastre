@@ -1,0 +1,15 @@
+{
+  "name": "bg-cadastre",
+  "description": "Agent skill for the Bulgarian cadastre (kais.cadastre.bg).",
+  "owner": {
+    "name": "vbachev",
+    "url": "https://github.com/vbachev"
+  },
+  "plugins": [
+    {
+      "name": "bg-cadastre",
+      "source": "./",
+      "description": "Query and map the Bulgarian cadastre (КАИС, kais.cadastre.bg)."
+    }
+  ]
+}
