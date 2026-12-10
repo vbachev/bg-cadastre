@@ -10,10 +10,10 @@ const jar = new Map();
 let token;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function req(path, { form } = {}) {
+async function req(path, { form, xhr = true } = {}) {
   await sleep(500); // be gentle with a public server
   const opts = {
-    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    headers: xhr ? { 'X-Requested-With': 'XMLHttpRequest' } : {},
     signal: AbortSignal.timeout(60_000),
   };
   // An empty Cookie header gets HTTP 403 from the site's firewall.
@@ -34,7 +34,8 @@ async function req(path, { form } = {}) {
 }
 
 async function init(page) {
-  const html = await (await req(page)).text();
+  // Load as a normal page: with X-Requested-With, /bg/OpenData returns a fragment without the token.
+  const html = await (await req(page, { xhr: false })).text();
   const tag = html.match(/<input[^>]*name="__RequestVerificationToken"[^>]*>/)?.[0];
   token = tag?.match(/value="([^"]+)"/)?.[1];
   if (!token) throw new Error('No anti-forgery token; the site has probably changed');
