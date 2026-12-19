@@ -59,6 +59,22 @@ export function parseInfo(html) {
   };
 }
 
+// Settlements among search results. Search is fuzzy, so the name must match exactly; text after a
+// comma ("Ново село, Видин") must also appear in the address. One entry per EKATTE.
+export function matchSettlements(results, query) {
+  const [name, ...hints] = query.split(',').map((x) => x.trim().toLowerCase());
+  const want = name.replace(/^(с|гр)\.\s*/, '');
+  const places = new Map();
+  for (const d of results) {
+    const ekatte = d.Number?.split('.')[0];
+    const place = d.ShortDescription?.match(/^(.*?, (?:с|гр)\. ([^,]+))/);
+    if (!ekatte || !place || place[2].trim().toLowerCase() !== want) continue;
+    if (!hints.every((h) => place[1].toLowerCase().includes(h))) continue;
+    if (!places.has(ekatte)) places.set(ekatte, { ekatte, name: place[1], item: d });
+  }
+  return [...places.values()];
+}
+
 const COLORS = { target: '#f2a93b', neighbor: '#a8d08d', child: '#c0504d' };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const polys = (g) => (g.type === 'Polygon' ? [g.coordinates] : g.coordinates);

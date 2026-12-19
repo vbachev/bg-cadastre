@@ -82,3 +82,31 @@ test('renderHtml embeds the data without a closing script tag', () => {
   const html = renderHtml({ ...fc, features: [{ ...fc.features[0], properties: { ...fc.features[0].properties, description: '</script>' } }] });
   assert.equal(html.match(/<\/script>/g).length, 2); // leaflet include + inline script only
 });
+
+import { matchSettlements } from '../skills/bg-cadastre/scripts/geo.mjs';
+
+const hit = (id, address) => ({ Number: id, ShortDescription: address });
+const results = [
+  hit('02172.100.1', 'област Кюстендил, община Бобошево, с. Бадино, м. РАШКОВО'),
+  hit('02172.100.2', 'област Кюстендил, община Бобошево, с. Бадино, м. РАШКОВО'),
+  hit('06375.501.9', 'област Плевен, община Кнежа, с. Бреница, ул. Ново село 4'),
+  hit('52009.1.1', 'област Видин, община Ново село, с. Ново село, м. X'),
+  hit('52030.2.2', 'област Стара Загора, община Стара Загора, с. Ново село, м. Y'),
+];
+
+test('matchSettlements matches the settlement name exactly, once per EKATTE', () => {
+  const m = matchSettlements(results, 'Бадино');
+  assert.deepEqual(m.map((p) => p.ekatte), ['02172']);
+  assert.equal(m[0].name, 'област Кюстендил, община Бобошево, с. Бадино');
+  assert.deepEqual(matchSettlements(results, 'с. бадино').map((p) => p.ekatte), ['02172']);
+});
+
+test('matchSettlements ignores fuzzy hits such as a street of the same name', () => {
+  const m = matchSettlements(results, 'Ново село');
+  assert.deepEqual(m.map((p) => p.ekatte), ['52009', '52030']);
+});
+
+test('matchSettlements narrows by the text after a comma', () => {
+  assert.deepEqual(matchSettlements(results, 'Ново село, Видин').map((p) => p.ekatte), ['52009']);
+  assert.deepEqual(matchSettlements(results, 'Ново село, Пловдив'), []);
+});
