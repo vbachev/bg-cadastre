@@ -4,6 +4,7 @@ import { writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { toWgs84, ringsToGeometry, parseInfo, renderSvg, renderHtml } from './geo.mjs';
+import { pointWkt, bboxWkt, geometryWkt, queryForest, queryHunting } from './forest.mjs';
 
 const BASE = 'https://kais.cadastre.bg';
 const jar = new Map();
@@ -87,24 +88,67 @@ const USAGE = `Usage:
   kais.mjs info <id>                      parcel x.y.z, building x.y.z.b, unit x.y.z.b.u
   kais.mjs map <id> [--out dir] [--no-neighbors] [--no-children] [--max 30]
   kais.mjs ls "<oblast>[/<obshtina>[/<settlement>]]"     open data listing ("" = root)
-  kais.mjs download "<path from ls>.zip" [--out dir]`;
+  kais.mjs download "<path from ls>.zip" [--out dir]
+  kais.mjs forest <lon> <lat> | --bbox minLon,minLat,maxLon,maxLat | --parcel <id>
+      [--species бук] [--min-alt 1000] [--max-alt 1500] [--max 200] [--out dir]`;
 
-const { values: o, positionals: [cmd, arg] } = parseArgs({
+const { values: o, positionals: [cmd, arg, arg2] } = parseArgs({
   allowPositionals: true,
   options: {
     page: { type: 'string', default: '1' }, size: { type: 'string', default: '20' },
-    out: { type: 'string', default: '.' }, max: { type: 'string', default: '30' },
+    out: { type: 'string' }, max: { type: 'string' }, // defaults differ per command
     'no-neighbors': { type: 'boolean' }, 'no-children': { type: 'boolean' },
+    bbox: { type: 'string' }, parcel: { type: 'string' }, species: { type: 'string' },
+    'min-alt': { type: 'string' }, 'max-alt': { type: 'string' },
   },
 });
 const print = (x) => console.log(JSON.stringify(x, null, 2));
 
-if (!['search', 'info', 'map', 'ls', 'download'].includes(cmd) || arg === undefined) {
+const forestArea = cmd === 'forest' && [arg !== undefined, o.bbox, o.parcel].filter(Boolean).length === 1;
+if (!(['search', 'info', 'map', 'ls', 'download'].includes(cmd) && arg !== undefined) && !forestArea) {
   console.error(USAGE);
   process.exit(1);
 }
 
-await init(cmd === 'ls' || cmd === 'download' ? '/bg/OpenData' : '/bg/Map/Index');
+if (cmd === 'forest') {
+  // The forest data lives on the forest agency's server: no cadastre session unless --parcel.
+  let area, parcel;
+  if (o.parcel) {
+    await init('/bg/Map/Index');
+    parcel = await feature(o.parcel, 'target');
+    if (!parcel?.geometry) throw new Error(`Not found: ${o.parcel}`);
+    area = geometryWkt(parcel.geometry);
+  } else area = o.bbox ? bboxWkt(o.bbox) : pointWkt(arg, arg2);
+  const max = Number(o.max ?? 200); // species rows, not subcompartments
+  const r = await queryForest({ area, species: o.species, minAlt: o['min-alt'], maxAlt: o['max-alt'], max });
+  const hunting = o.bbox ? undefined : await queryHunting(area);
+  const fc = { type: 'FeatureCollection', features: r.features };
+  const files = [];
+  if (o.out) {
+    await mkdir(o.out, { recursive: true });
+    const name = join(o.out, `forest-${(o.parcel ?? o.bbox ?? `${arg},${arg2}`).replace(/[^\w.,-]/g, '_')}.geojson`);
+    await writeFile(name, JSON.stringify(fc, null, 2));
+    files.push(name);
+    if (parcel) {
+      const base = join(o.out, `forest-${o.parcel}`);
+      const both = { type: 'FeatureCollection', features: [parcel, ...r.features.map((f) => ({ ...f, properties: { ...f.properties, role: 'neighbor', description: `${f.properties.subcompartment} ${f.properties.forestry}` } }))] };
+      await writeFile(`${base}.html`, renderHtml(both));
+      files.push(`${base}.html`);
+    }
+  }
+  print({
+    source: 'Изпълнителна агенция по горите (maps.iag.bg), горскостопански план',
+    parcel: parcel && { id: o.parcel, use: parcel.properties.use, area_m2: parcel.properties.area_m2 },
+    hunting,
+    species_rows: r.species_rows,
+    truncated: r.truncated || undefined,
+    subcompartments: r.features.length,
+    files: files.length ? files : undefined,
+    forests: r.features.map((f) => f.properties),
+  });
+} else {
+  await init(cmd === 'ls' || cmd === 'download' ? '/bg/OpenData' : '/bg/Map/Index');
+}
 
 if (cmd === 'search') {
   const r = await search(arg, o.page, o.size);
@@ -117,7 +161,7 @@ if (cmd === 'search') {
   const target = await feature(arg, 'target');
   if (!target) throw new Error(`Not found: ${arg}`);
   const features = [target];
-  const max = Number(o.max);
+  const max = Number(o.max ?? 30);
   if (!o['no-neighbors']) {
     for (const id of (target.properties.neighbors ?? []).slice(0, max)) {
       const f = await feature(id, 'neighbor');
@@ -126,8 +170,9 @@ if (cmd === 'search') {
   }
   if (!o['no-children'] && arg.split('.').length < 5) features.push(...await children(arg, max));
   const fc = { type: 'FeatureCollection', features: features.filter((f) => f.geometry) };
-  await mkdir(o.out, { recursive: true });
-  const base = join(o.out, arg.replace(/[^\w.-]/g, '_'));
+  const out = o.out ?? '.';
+  await mkdir(out, { recursive: true });
+  const base = join(out, arg.replace(/[^\w.-]/g, '_'));
   await writeFile(`${base}.geojson`, JSON.stringify(fc, null, 2));
   await writeFile(`${base}.svg`, renderSvg(fc));
   await writeFile(`${base}.html`, renderHtml(fc));
@@ -135,10 +180,11 @@ if (cmd === 'search') {
 } else if (cmd === 'ls') {
   const list = await (await req('/bg/OpenData/Read', { form: { target: arg } })).json();
   for (const e of list) console.log(e.IsDirectory ? `${e.Path}/` : `${e.Path}\t${e.Size}`);
-} else {
+} else if (cmd === 'download') {
   const res = await req(`/bg/OpenData/Download?${new URLSearchParams({ path: arg })}`);
-  const name = join(o.out, arg.split('/').slice(-2).join(' - ').replace(/[\\]/g, '_'));
-  await mkdir(o.out, { recursive: true });
+  const out = o.out ?? '.';
+  const name = join(out, arg.split('/').slice(-2).join(' - ').replace(/[\\]/g, '_'));
+  await mkdir(out, { recursive: true });
   await writeFile(name, Buffer.from(await res.arrayBuffer()), { flag: 'wx' });
   console.log(name);
 }
