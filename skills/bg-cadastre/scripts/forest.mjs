@@ -26,6 +26,32 @@ export function bboxWkt(bbox) {
   return `SRID=4326;POLYGON((${x0} ${y0},${x1} ${y0},${x1} ${y1},${x0} ${y1},${x0} ${y0}))`;
 }
 
+// Geometry helpers for GeoJSON Polygon/MultiPolygon in lon/lat.
+const outerRings = (g) => (g.type === 'Polygon' ? [g.coordinates[0]] : g.coordinates.map((p) => p[0]));
+
+export function bboxOf(g) {
+  const pts = outerRings(g).flat();
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+
+// Grow a bbox by km on every side.
+export function expandBbox([x0, y0, x1, y1], km) {
+  const dy = km / 111.13, dx = km / (111.32 * Math.cos(((y0 + y1) / 2) * Math.PI / 180));
+  return [x0 - dx, y0 - dy, x1 + dx, y1 + dy].map((v) => +v.toFixed(6));
+}
+
+// Mean of the outer ring vertices (closing vertex skipped): good enough to place and rank.
+export function centroid(g) {
+  const pts = outerRings(g).flatMap((r) => r.slice(0, -1));
+  return [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length];
+}
+
+export function distanceKm([lon1, lat1], [lon2, lat2]) {
+  const k = Math.cos(((lat1 + lat2) / 2) * Math.PI / 180);
+  return Math.hypot((lon2 - lon1) * 111.32 * k, (lat2 - lat1) * 111.13);
+}
+
 const fmt = (p) => `${+p[0].toFixed(7)} ${+p[1].toFixed(7)}`;
 export function geometryWkt(g) {
   const poly = (rings) => `(${rings.map((r) => `(${r.map(fmt).join(',')})`).join(',')})`;
@@ -57,8 +83,14 @@ export function wfsUrl(layer, cql, { count, hits = false, fields } = {}) {
 const blank = (v) => v === null || v === undefined || (typeof v === 'string' && !v.trim());
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => !blank(v)));
 
-// Fold species rows back into one record per subcompartment (key_id).
-export function groupSubcompartments(features) {
+// Shares (PART, tenths) add up to 10 within a storey, not across the stand. 'Други' rows only
+// record that a species is present (share, age and height 0).
+const STOREYS = ['I етаж', 'II етаж', 'III етаж', 'Надлесни', 'Други'];
+const storeyRank = (s) => (STOREYS.includes(s) ? STOREYS.indexOf(s) : STOREYS.length - 1.5);
+
+// Fold species rows back into one record per subcompartment (key_id). matches(p) marks the rows
+// that satisfied a species filter when the full composition was fetched separately.
+export function groupSubcompartments(features, matches) {
   const byKey = new Map();
   for (const f of features) {
     const p = f.properties;
@@ -71,7 +103,9 @@ export function groupSubcompartments(features) {
           id: p.key_id, forestry: p.DGS, subcompartment: p.OTD_PODOTDEL, ownership: p.SOBST,
           forest_type: p.VIDGORA, stand: p.VIDPOD, origin_class: p.SKLAS, altitude_m: p.NADMVIS,
           slope_deg: p.SLOPE, exposure: p.FRONTAGE, relief: p.RELIEF, soil: p.SOIL, state: p.STATE,
-          fire_class: p.FIRE, grazing: p.GRAZING, area_ha: p.DOCAREA, plan_year: p.FMP_YEAR,
+          fire_class: p.FIRE, grazing: p.GRAZING, plan_year: p.FMP_YEAR,
+          // DOCAREA arrives as a float32 (2.29999995231628).
+          area_ha: typeof p.DOCAREA === 'number' ? Math.round(p.DOCAREA * 100) / 100 : undefined,
           purposes: [p.PURPOSE, p.PURPOSE1, p.PURPOSE2, p.PURPOSE3, p.PURPOSE4, p.PURPOSE5]
             .filter((v) => !blank(v)),
           species: [],
@@ -81,11 +115,15 @@ export function groupSubcompartments(features) {
     }
     // Non-forested land in the forest fund (meadow, road, firebreak) has a row with no species.
     if (!blank(p.TR_SP)) s.properties.species.push(clean({
-      species: p.TR_SP, share_tenths: p.PART, age: p.AGE, height_m: p.HEIGHT,
-      diameter_cm: p.DIAMETER, origin: p.ORIGIN, volume_m3: p.HOARD || undefined,
+      species: p.TR_SP, storey: p.STAGE, share_tenths: p.PART, age: p.AGE || undefined,
+      height_m: p.HEIGHT || undefined, diameter_cm: p.DIAMETER || undefined, origin: p.ORIGIN,
+      volume_m3: p.HOARD || undefined, matched: matches?.(p) || undefined,
     }));
   }
-  for (const s of byKey.values()) s.properties.species.sort((a, b) => (b.share_tenths ?? 0) - (a.share_tenths ?? 0));
+  for (const s of byKey.values()) {
+    s.properties.species.sort((a, b) =>
+      storeyRank(a.storey) - storeyRank(b.storey) || (b.share_tenths ?? 0) - (a.share_tenths ?? 0));
+  }
   return [...byKey.values()];
 }
 
@@ -100,14 +138,33 @@ async function getJson(url) {
 }
 
 // area: WKT from pointWkt/bboxWkt/geometryWkt. Returns grouped subcompartments.
+// A species filter returns only the matching rows. One more request then fetches the full
+// composition of those subcompartments, so the answer shows what else grows there.
+export const COMPOSITION_LIMIT = 60;
+
+export function keysFilter(keys) {
+  return `key_id IN (${keys.map(quote).join(',')})`;
+}
+
+export const speciesMatcher = (species) => {
+  const needle = species.toLowerCase();
+  return (p) => typeof p.TR_SP === 'string' && p.TR_SP.toLowerCase().includes(needle);
+};
+
 export async function queryForest({ area, species, minAlt, maxAlt, max = 200 }) {
   const cql = forestFilter({ area, species, minAlt, maxAlt });
   const d = await getJson(wfsUrl(FOREST_LAYER, cql, { count: max }));
-  return {
-    species_rows: d.numberMatched,
-    truncated: d.numberMatched > d.features.length,
-    features: groupSubcompartments(d.features),
-  };
+  const out = { species_rows: d.numberMatched, truncated: d.numberMatched > d.features.length };
+  const keys = [...new Set(d.features.map((f) => f.properties.key_id))];
+  if (species && keys.length && keys.length <= COMPOSITION_LIMIT) {
+    const all = await getJson(wfsUrl(FOREST_LAYER, keysFilter(keys), { count: keys.length * 40 }));
+    out.features = groupSubcompartments(all.features, speciesMatcher(species));
+    out.composition = 'full';
+  } else {
+    out.features = groupSubcompartments(d.features);
+    if (species && keys.length) out.composition = `matching species only (over ${COMPOSITION_LIMIT} subcompartments)`;
+  }
+  return out;
 }
 
 export async function queryHunting(area) {

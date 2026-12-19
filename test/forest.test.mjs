@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   pointWkt, bboxWkt, geometryWkt, forestFilter, wfsUrl, groupSubcompartments, FOREST_LAYER,
+  bboxOf, expandBbox, centroid, distanceKm, keysFilter, speciesMatcher,
 } from '../skills/bg-cadastre/scripts/forest.mjs';
 
 test('pointWkt writes lon lat with an SRID (without it the server matches nothing)', () => {
@@ -77,4 +78,41 @@ test('groupSubcompartments keeps non-forested land but gives it no species', () 
   const [g] = groupSubcompartments([row('K3', null, 0, { VIDPOD: 'поляна' })]);
   assert.equal(g.properties.stand, 'поляна');
   assert.deepEqual(g.properties.species, []);
+});
+
+test('groupSubcompartments sorts by storey, then share, and marks filter matches', () => {
+  const [g] = groupSubcompartments([
+    row('K4', 'Акация', 0, { STAGE: 'Други', AGE: 0 }),
+    row('K4', 'Акация', 6, { STAGE: 'II етаж' }),
+    row('K4', 'Зимен дъб', 4, { STAGE: 'I етаж' }),
+    row('K4', 'Бял бор', 6, { STAGE: 'I етаж' }),
+  ], speciesMatcher('акация'));
+  assert.deepEqual(g.properties.species.map((s) => `${s.storey}:${s.species}`),
+    ['I етаж:Бял бор', 'I етаж:Зимен дъб', 'II етаж:Акация', 'Други:Акация']);
+  assert.deepEqual(g.properties.species.map((s) => !!s.matched), [false, false, true, true]);
+  assert.equal(g.properties.species[3].age, undefined, 'zero age is dropped');
+});
+
+test('groupSubcompartments rounds the float32 area', () => {
+  const [g] = groupSubcompartments([row('K5', 'Бук', 10, { DOCAREA: 2.29999995231628 })]);
+  assert.equal(g.properties.area_ha, 2.3);
+});
+
+test('keysFilter quotes every key', () => {
+  assert.equal(keysFilter(['HH-1140-ж', "a'b"]), "key_id IN ('HH-1140-ж','a''b')");
+});
+
+const square = { type: 'Polygon', coordinates: [[[23, 42], [23.2, 42], [23.2, 42.2], [23, 42.2], [23, 42]]] };
+
+test('bboxOf, centroid and expandBbox on a polygon', () => {
+  assert.deepEqual(bboxOf(square), [23, 42, 23.2, 42.2]);
+  const [lon, lat] = centroid(square);
+  assert.ok(Math.abs(lon - 23.1) < 1e-9 && Math.abs(lat - 42.1) < 1e-9);
+  const [x0, y0, x1, y1] = expandBbox([23, 42, 23.2, 42.2], 2);
+  assert.ok(Math.abs((42 - y0) * 111.13 - 2) < 0.01, 'about 2 km south');
+  assert.ok(Math.abs((x1 - 23.2) * 111.32 * Math.cos(42.1 * Math.PI / 180) - 2) < 0.01, 'about 2 km east');
+});
+
+test('distanceKm is about 111 km per degree of latitude', () => {
+  assert.ok(Math.abs(distanceKm([23, 42], [23, 43]) - 111.13) < 0.01);
 });
