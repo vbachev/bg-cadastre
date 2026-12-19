@@ -19,18 +19,30 @@ Needs Node >= 20. Run from this skill's directory:
     node scripts/kais.mjs forest 23.300 42.610
     node scripts/kais.mjs forest --parcel 18263.64.20
     node scripts/kais.mjs forest --bbox 23.2,42.5,23.4,42.7 --species бук --min-alt 1000 --max-alt 1500
+    node scripts/kais.mjs forest --near "Бадино" --species акация --min-alt 1000
+    node scripts/kais.mjs forest 23.086 42.179 --radius 5 --species акация
 
 `map` writes GeoJSON (WGS84), an SVG sketch (show this one inline or send it) and an HTML
 satellite map (for opening locally). It makes several requests per object, 0.5 s apart.
 
 `forest` reads the forest management plans of the Executive Forest Agency (maps.iag.bg, a
-separate public server; no cadastre session unless `--parcel`). Coordinates are WGS84, **longitude
-first**. It returns one record per forest subcompartment (отдел/подотдел) with ownership,
-altitude, slope, protections (nature park, Natura zone ...) and its tree species, largest share
-first; for a point or parcel also the hunting area. `--species` matches part of the name in any
-case, so `бук` also finds `Източен бук`. `--max` (default 200) counts species rows, not
-subcompartments: if `truncated` is true, narrow the area or the filters instead of raising it.
-`--out dir` writes GeoJSON, and with `--parcel` an HTML map of the parcel over the forests.
+separate public server; it uses the cadastre only for `--parcel` and `--near`). Coordinates are
+WGS84, **longitude first**. It returns one record per forest subcompartment (отдел/подотдел) with
+ownership, altitude, slope, protections (nature park, Natura zone ...) and its tree species; for a
+point or parcel also the hunting area.
+
+- Areas: a point; `--bbox`; `--parcel <id>`; `--near "<village>"` (the village's землище plus
+  `--radius` km, default 2); or `<lon> <lat> --radius <km>`. The last two rank by `distance_km`.
+- `--near` finds the village through the cadastre's fuzzy search and needs an exact name match. If
+  it reports several, add the municipality (`"Ново село, община Видин"`); if it finds none (common
+  names), use the village's coordinates with `--radius`.
+- `--species` matches part of the name in any case (`бук` also finds `Източен бук`). The answer then
+  shows the whole stand, with the matching rows marked `matched`.
+- **Read species by storey (`storey`, етаж).** `share_tenths` adds up to 10 within a storey, not the
+  stand: acacia 6/10 in "II етаж" is undergrowth under a pine canopy, and storey "Други" only
+  records that a species is present. Say so when answering "where are X forests".
+- `--max` (default 200) counts species rows: if `truncated` is true, narrow the area or the
+  filters instead of raising it. `--out dir` writes GeoJSON, and an HTML map for `--parcel`/`--near`.
 
 If `HTTPS_PROXY` is set (cloud sandboxes), prefix commands with `NODE_USE_ENV_PROXY=1`,
 because Node's fetch ignores the proxy by default.

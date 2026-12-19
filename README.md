@@ -21,6 +21,7 @@ login.
 | "Какви отворени данни има за район Триадица?" | Lists the open-data ZIPs: parcels, buildings, units, ownership |
 | "Има ли гора в имот 18263.64.20?" | Forest subcompartments over the parcel, their species, and the hunting area |
 | "Къде на Витоша има бук между 1000 и 1500 м?" | Forest search by area, tree species and altitude |
+| "Намери гори от акация над 1000 м близо до с. Бадино" | Forest search around a village's land, nearest first |
 
 Identifiers follow `EKATTE.region.parcel[.building[.unit]]`, for example `68134.1001.858` (the parcel of the NDK in Sofia) and `68134.1001.858.1`
 (the NDK building on it).
@@ -67,6 +68,7 @@ node scripts/kais.mjs map 68134.1001.858 --out ./out
 node scripts/kais.mjs ls "област София (столица)/община Столична/гр. София (68134) - район Триадица"
 node scripts/kais.mjs download "<path from ls>.zip" --out ./out
 node scripts/kais.mjs forest --bbox 23.2,42.5,23.4,42.7 --species бук --min-alt 1000 --max-alt 1500
+node scripts/kais.mjs forest --near "Бадино" --species акация --min-alt 1000
 ```
 
 Behind an HTTP proxy, prefix commands with `NODE_USE_ENV_PROXY=1`.

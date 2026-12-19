@@ -18,7 +18,9 @@ Header quirks (found 2026-12-10, both invisible behind sandbox proxies that stri
 | GET /bg/OpenData/Download?path= | ZIP of an ESRI shapefile set (.shp/.dbf/.shx/.prj/.cpg), UTF-8, BGS2005 (EPSG:7801); tested 2026-12-10 |
 
 Identifiers: EKATTE.region.parcel[.building[.unit]], e.g. 68134.1001.858 (NDK parcel, Sofia), 68134.1001.858.1 (its building).
-Free-text search is fuzzy across the country: filter results by EKATTE prefix.
+Free-text search is fuzzy across the country: filter results by EKATTE prefix. It is no gazetteer:
+"с. Бадино" finds Бадино's parcels, but "Ново село" (many villages) returns a street in Бреница, and
+a bare EKATTE code ("02172", "02172.100") returns nothing.
 LimitResultCount=true caps a search at 200 results.
 The map also uses ArcGIS REST at arcgis.cadastre.bg/arcgisnopki/rest/services/InternalKais/CmcrPublic/MapServer
 (layer 1 parcels, 2 buildings, 3 units). A direct layer query from the portal page failed; do not rely on it.
@@ -45,7 +47,7 @@ afterwards exactly as after a search. For a point, use a box of a few metres aro
 |---|---|---|
 | CmcrPublic | show:1 / show:1,2 | parcels / + buildings (Type 1/2). 200 m box -> 21 parcels |
 | CmcrHistory | show:101 | historical parcel, Title "Исторически имот <id>(<date>)" |
-| InformationAdministrativeMap | show:51 | землище: Number = EKATTE, ShortDescription = settlement. Reverse geocoding |
+| InformationAdministrativeMap | show:51 | землище: Number = EKATTE, ShortDescription = settlement. Reverse geocoding. GetGeometry on that item gives the землище polygon (used by `forest --near`) |
 | GeographicalNames | show:301,302,303 | named places hit, but the summary has no name (needs identify) |
 
 Other layers in metadata: CmcrPublic 3 units, 15 boundaries, 31 restriction zones, 99 Възбрани,
@@ -95,7 +97,10 @@ than INTERSECTS (Vitosha beech 1000-1500 m: 4,175 vs 3,760). `TR_SP ILIKE '%бу
 case-insensitive for Cyrillic. `NADMVIS` (altitude) is an int. `srsName=urn:ogc:def:crs:OGC:1.3:
 CRS84` gives lon/lat output. `propertyName=` trims fields. The geometry column is `shape` in every
 layer. Rows with no TR_SP are non-forested land in the forest fund (meadow, road, firebreak).
-HOARD is m3 for the subcompartment (HOARDH per ha x DOCAREA ha).
+HOARD is m3 for the subcompartment (HOARDH per ha x DOCAREA ha). DOCAREA is float32 (2.29999995).
+STAGE is the storey: I/II/III етаж, Надлесни (veteran trees), Други (presence only, all zeros).
+PART is tenths **within a storey**. A species filter returns only matching rows; fetch the rest
+with `key_id IN (...)`.
 dleso_brief fields (Cyrillic names): РДГ, ДГС, Отдел, Подотдел, Площ_ха, Вид_подотдел, Месторастене,
 Надм.височина, Наклон, Вид_гора, Зона_ДХ, Зона_ДП, Хабитат_N2000, Видове, Участие, Произход,
 Възраст, Пълнота, Запас, Ползване, Идентификатор. The Natura columns are the only Natura data
